@@ -1,13 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Send, CheckCircle2, Loader2, AlertCircle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-
-const SERVICE_OPTIONS = [
-  'Bespoke Building Maintenance',
-  'Elite Cleaning & Detailing',
-  'Facility & Asset Management',
-  'Other',
-];
+import { SERVICE_OPTIONS } from '../lib/serviceOptions';
 
 type Status = 'idle' | 'loading' | 'success' | 'error';
 
@@ -16,6 +10,10 @@ export default function ContactForm() {
   const [email, setEmail] = useState('');
   const [serviceType, setServiceType] = useState('');
   const [message, setMessage] = useState('');
+  // Honeypot: real visitors never see or fill this field. Bots that
+  // blindly fill every input will trip it, so we silently no-op instead
+  // of writing their submission to the database.
+  const [company, setCompany] = useState('');
   const [status, setStatus] = useState<Status>('idle');
   const [error, setError] = useState('');
 
@@ -23,12 +21,22 @@ export default function ContactForm() {
     e.preventDefault();
     if (status === 'loading') return;
 
+    if (company.trim() !== '') {
+      setStatus('success');
+      setFullName('');
+      setEmail('');
+      setServiceType('');
+      setMessage('');
+      setCompany('');
+      return;
+    }
+
     setError('');
     setStatus('loading');
 
     const { error: insertError } = await supabase
       .from('consultation_requests')
-      .insert({ full_name: fullName, email, service_type: serviceType, message });
+      .insert({ full_name: fullName.trim(), email: email.trim(), service_type: serviceType, message });
 
     if (insertError) {
       setStatus('error');
@@ -69,8 +77,21 @@ export default function ContactForm() {
   return (
     <form
       onSubmit={handleSubmit}
-      className="rounded-3xl border border-white/5 bg-charcoal p-7 sm:p-10"
+      className="relative rounded-3xl border border-white/5 bg-charcoal p-7 sm:p-10"
     >
+      <div className="absolute left-[-9999px] top-auto h-0 w-0 overflow-hidden" aria-hidden="true">
+        <label htmlFor="company">Company</label>
+        <input
+          id="company"
+          name="company"
+          type="text"
+          tabIndex={-1}
+          autoComplete="off"
+          value={company}
+          onChange={(e) => setCompany(e.target.value)}
+        />
+      </div>
+
       <div className="grid gap-6 sm:grid-cols-2">
         <div className="flex flex-col gap-2">
           <label htmlFor="fullName" className="text-xs font-medium uppercase tracking-widest text-offwhite/60">
@@ -80,6 +101,7 @@ export default function ContactForm() {
             id="fullName"
             type="text"
             required
+            maxLength={200}
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             placeholder="Your full name"
@@ -95,6 +117,7 @@ export default function ContactForm() {
             id="email"
             type="email"
             required
+            maxLength={254}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
@@ -132,6 +155,7 @@ export default function ContactForm() {
         <textarea
           id="message"
           rows={5}
+          maxLength={5000}
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           placeholder="Tell us about your property and what you require…"
